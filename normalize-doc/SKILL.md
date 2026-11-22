@@ -1,6 +1,6 @@
 ---
 name: normalize-doc
-description: "Convert fullwidth characters to halfwidth, normalize spacing between Chinese and adjacent English or numbers and after punctuation, and use native heading numbering in Feishu. Use for pasted text and Feishu Docx/Wiki documents."
+description: "Convert fullwidth characters to halfwidth, normalize spacing between Chinese and adjacent English or numbers and after punctuation, intelligently recognize technical terms and commands and wrap them in inline code backticks, and use native heading numbering in Feishu. Use for pasted text and Feishu Docx/Wiki documents."
 ---
 
 # Text Formatting Normalization
@@ -40,9 +40,15 @@ Apply the following personal typography rules to the provided text or the body o
 - Do not add a space between enclosing punctuation (quotation marks, brackets, parentheses) and adjacent Chinese characters on either side; these marks hug the Chinese text around them. For example, keep `"单向依赖"允许上层直接复用更底层的通用能力` as is, not `" 单向依赖" 允许上层直接复用更底层的通用能力`. Spaces after these marks still apply when Latin letters or digits follow, as in `" Okay! Try again? "`.
 - Do not duplicate existing spaces. Preserve existing line breaks, paragraphs, indentation, and other whitespace; do not merge or remove them.
 
+## Inline Code Recognition
+
+- Intelligently recognize technical content embedded in the running text and wrap it in inline code backticks: commands and flags (`npm install`, `--force`), file paths (`~/.zshrc`), code and API identifiers (`getUserById`), config keys, and technical product or model names (`GPT5`, `iPhone16`).
+- Treat a recognized run as one unit and apply the spacing rules outside the backticks: ``调用GPT5接口`` becomes ``调用 `GPT5` 接口``. Do not further convert or space the characters inside the backticks.
+- Do not wrap ordinary English prose, plain numbers, dates, currency, percentages, URLs, email addresses, or content already inside inline code or code blocks. When recognition is uncertain, leave the text unchanged and apply only the spacing rules.
+
 ## Headings
 
-- Preserve heading levels, wording, inline styles, and numbers that belong to the title. Apply the regular width and spacing rules to the heading text.
+- Preserve heading levels, wording, inline styles, and numbers that belong to the title. Apply the regular width, spacing, and inline-code recognition rules to the heading text.
 - In Feishu, use native automatic numbering for section headings and let Feishu render the labels.
 - In pasted Markdown, keep standard heading syntax and the author's numbering, if present. Remove a clearly identifiable numbering span from an earlier run of this skill together with its separator space. For example, `## <span style="color: blue">1.1.</span> **Section heading**` becomes `## **Section heading**`.
 
@@ -82,3 +88,11 @@ Output: `"单向依赖"允许上层直接复用更底层的通用能力`
 Input: `架构原则：“单向依赖”，上层模块直接复用更底层的通用能力。`
 
 Output: `架构原则: "单向依赖", 上层模块直接复用更底层的通用能力.`
+
+Input: ``先执行brew install ffmpeg，进度到达50%后开始转码。``
+
+Output: ``先执行 `brew install ffmpeg`, 进度到达 50% 后开始转码.``
+
+Input: ``这是一段普通中文，温度是25度。``
+
+Output: ``这是一段普通中文, 温度是 25 度.``

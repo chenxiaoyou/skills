@@ -18,6 +18,7 @@ Apply the main skill's width, spacing, and heading rules. Preserve the wording, 
 
 - Process editable body text, including section headings, lists, quotes, and native document table cells. Preserve heading levels, paragraph order, list numbering, table structure, bold formatting, colors, and other styles.
 - For width and spacing changes, convert only visible natural language text nodes. Preserve tags, attributes, IDs, URLs, email addresses, code, formulas, @mentions, and comments. Leave images, attachments, whiteboards, embedded spreadsheets, multidimensional tables, and synced references unchanged; do not modify the source documents of references.
+- Inline-code recognition from the main skill applies to pasted Markdown text. Do not insert literal backticks into Feishu documents: the XML syntax has no inline-code tag (`<code>` exists only inside `<pre>`), so leave recognized runs unwrapped and normalize width and spacing only.
 - Determine adjacent characters across rich text spans within the same paragraph. Apply replacements and inserted spaces to the original spans rather than flattening them into plain text. For example:
 
   ```xml
