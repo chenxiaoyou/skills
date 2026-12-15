@@ -35,9 +35,10 @@ Apply the following personal typography rules to the provided text or the body o
 - Add one halfwidth space between Chinese text and an adjacent English or numeric run. For example, separate `GPT5` and `3` from the Chinese text on either side.
 - Treat consecutive letters and digits as a single run. Keep symbols within decimals, version numbers, and dates attached rather than spacing them as body punctuation. Preserve internal structures such as `GPT5`, `iPhone16`, `3.14`, `v2.0`, and `2026-11-05`.
 - Keep percentage and currency symbols attached to their numbers. For example, when `50%` or `¥100` appears between Chinese words, add spaces around the entire unit.
-- Add one halfwidth space after every body punctuation mark within a paragraph when more content immediately follows. This includes commas, periods, colons, semicolons, exclamation marks, question marks, parentheses, quotation marks, and other punctuation. Apply this after converting fullwidth punctuation, and handle consecutive punctuation marks individually. Do not add a space if whitespace already follows the punctuation or the punctuation is at the end of the paragraph.
+- Add one halfwidth space after every body punctuation mark within a paragraph when more content immediately follows. Body punctuation includes commas, periods, colons, semicolons, exclamation marks, question marks, and other non-enclosing punctuation. Converting fullwidth punctuation and inserting its following space are a single step: `策略：官方，同时` must become `策略: 官方, 同时`, never `策略:官方,同时`. Already-halfwidth punctuation must also be spaced: `策略:官方,同时` becomes `策略: 官方, 同时`. Handle consecutive punctuation marks individually. Do not add a space if whitespace already follows the punctuation or the punctuation is at the end of the paragraph.
+- Markdown formatting markers such as `**`, `*`, `_`, and `~~` are not punctuation for spacing purposes. Apply the punctuation rule to the punctuation adjacent to them: `**Task05 保 2 冲 3 策略**:官方` becomes `**Task05 保 2 冲 3 策略**: 官方`, and `**策略**：官方` becomes `**策略**: 官方`.
 - Do not add a space after an apostrophe that joins parts of a word (don't, it's, 1990's).
-- Do not add a space between enclosing punctuation (quotation marks, brackets, parentheses) and adjacent Chinese characters on either side; these marks hug the Chinese text around them. For example, keep `"单向依赖"允许上层直接复用更底层的通用能力` as is, not `" 单向依赖" 允许上层直接复用更底层的通用能力`. Spaces after these marks still apply when Latin letters or digits follow, as in `" Okay! Try again? "`.
+- Do not add a space between enclosing punctuation (quotation marks, brackets, parentheses) and adjacent Chinese characters on either side; these marks hug the Chinese text around them. For example, keep `"单向依赖"允许上层直接复用更底层的通用能力` as is, not `" 单向依赖" 允许上层直接复用更底层的通用能力`. Spaces after these marks still apply when Latin letters or digits follow, as in `" Okay! Try again? "`. This hugging exception applies only to enclosing marks, never to commas, periods, colons, semicolons, exclamation marks, or question marks.
 - Do not duplicate existing spaces. Preserve existing line breaks, paragraphs, indentation, and other whitespace; do not merge or remove them.
 
 ## Inline Code Recognition
@@ -96,3 +97,7 @@ Output: ``先执行 `brew install ffmpeg`, 进度到达 50% 后开始转码.``
 Input: ``这是一段普通中文，温度是25度。``
 
 Output: ``这是一段普通中文, 温度是 25 度.``
+
+Input: `**Task05 保 2 冲 3 策略**:官方 Task05 评审要求任选 1–2 章,本计划按 4 天冲刺全部 3 章排期,同时`
+
+Output: `**Task05 保 2 冲 3 策略**: 官方 Task05 评审要求任选 1–2 章, 本计划按 4 天冲刺全部 3 章排期, 同时`
