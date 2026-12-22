@@ -1,0 +1,3 @@
+interface:
+  display_name: "Native Orchestrator"
+  short_description: "按成本、速度与质量选择执行模式，动态调度 Codex 或 Cursor 子 Agent"
