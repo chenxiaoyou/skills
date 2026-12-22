@@ -1,4 +1,0 @@
-interface:
-  display_name: "normalize-doc"
-  short_description: "Normalize width and spacing, wrap technical terms in inline code, for text or Feishu docs"
-  default_prompt: "Use $normalize-doc to normalize width, spacing, technical-term code spans, and headings in the following text or Feishu document."
