@@ -38,7 +38,7 @@ Apply the following personal typography rules to the provided text or the body o
 - Add one halfwidth space after every body punctuation mark within a paragraph when more content immediately follows. Body punctuation includes commas, periods, colons, semicolons, exclamation marks, question marks, and other non-enclosing punctuation. Converting fullwidth punctuation and inserting its following space are a single step: `策略：官方，同时` must become `策略: 官方, 同时`, never `策略:官方,同时`. Already-halfwidth punctuation must also be spaced: `策略:官方,同时` becomes `策略: 官方, 同时`. Handle consecutive punctuation marks individually. Do not add a space if whitespace already follows the punctuation or the punctuation is at the end of the paragraph.
 - Markdown formatting markers such as `**`, `*`, `_`, and `~~` are not punctuation for spacing purposes. Apply the punctuation rule to the punctuation adjacent to them: `**Task05 保 2 冲 3 策略**:官方` becomes `**Task05 保 2 冲 3 策略**: 官方`, and `**策略**：官方` becomes `**策略**: 官方`.
 - Do not add a space after an apostrophe that joins parts of a word (don't, it's, 1990's).
-- Do not add a space between enclosing punctuation (quotation marks, brackets, parentheses) and adjacent Chinese characters on either side; these marks hug the Chinese text around them. For example, keep `"单向依赖"允许上层直接复用更底层的通用能力` as is, not `" 单向依赖" 允许上层直接复用更底层的通用能力`. Spaces after these marks still apply when Latin letters or digits follow, as in `" Okay! Try again? "`. This hugging exception applies only to enclosing marks, never to commas, periods, colons, semicolons, exclamation marks, or question marks.
+- Do not add a space between enclosing punctuation (quotation marks, brackets, parentheses) and adjacent Chinese characters on either side; these marks hug the Chinese text around them. For example, keep `"单向依赖"允许上层直接复用更底层的通用能力` as is, not `" 单向依赖" 允许上层直接复用更底层的通用能力`. Parentheses and brackets hug their content on the inside regardless of script: never add a space just inside an opening or closing parenthesis or bracket because Latin letters or digits follow, as in `软件智能体运行循环(Agent Loop)` and `Chinese(ABC123) test.`. For quotation marks, a space after the mark still applies when Latin letters or digits follow, as in `" Okay! Try again? "`; the same applies after a closing parenthesis or bracket when Latin letters or digits follow. This hugging exception applies only to enclosing marks, never to commas, periods, colons, semicolons, exclamation marks, or question marks.
 - Do not duplicate existing spaces. Preserve existing line breaks, paragraphs, indentation, and other whitespace; do not merge or remove them.
 
 ## Inline Code Recognition
@@ -78,9 +78,13 @@ Input: `Version ２ supports Python３.１２，progress is ５０%，price is �
 
 Output: `Version 2 supports Python3.12, progress is 50%, price is ¥99.`
 
+Input: `软件智能体运行循环（Agent Loop）`
+
+Output: `软件智能体运行循环(Agent Loop)`
+
 Input: `Chinese（ＡＢＣ１２３）test。`
 
-Output: `Chinese( ABC123) test.`
+Output: `Chinese(ABC123) test.`
 
 Input: `“单向依赖”允许上层直接复用更底层的通用能力`
 

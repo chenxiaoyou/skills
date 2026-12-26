@@ -25,7 +25,7 @@ Apply the main skill's width, spacing, and heading rules. Preserve the wording, 
   <!-- Before -->
   <p>Use <b>ＧＰＴ５</b> to write ３ articles titled《Report》。</p>
   <!-- After -->
-  <p>Use <b>GPT5</b> to write 3 articles titled&lt; Report&gt; .</p>
+  <p>Use <b>GPT5</b> to write 3 articles titled&lt;Report&gt; .</p>
   ```
 
 - Set `seq="auto"` on each editable section heading in scope, preserving its `<h1>`–`<h9>` level and title formatting. For example, use `<h1 seq="auto">Chapter heading</h1>` and `<h2 seq="auto"><b>Section heading</b></h2>`. Feishu generates labels such as `1` and `1.1` as heading markers outside the selectable title text.
