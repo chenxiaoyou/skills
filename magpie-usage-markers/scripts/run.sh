@@ -4,19 +4,22 @@
 #   bash run.sh apply    OUT_DIR TAG TARGETS.json [ZCODE.json]   quit magpie -> backup -> apply -> after capture -> relaunch -> verify
 #   bash run.sh go       OUT_DIR TARGETS.json [ZCODE.json]       check + apply under the next free TAG, after waiting (30 min max) for idle
 #   bash run.sh rollback OUT_DIR [TAG]                            undo edit TAG: the planned lines go back, everything appended since stays
+#   bash run.sh list     ROOT                                     every edit under ROOT's date folders: TAG, folder, backup, plan, ZCode rows
 # TARGETS.json comes from plan.py (the gateway log; [] when it has nothing to edit), ZCODE.json from imports.py plan (ZCode's database).
-# OUT_DIR is the task folder in the workspace (YYYY-MM-DD/<agent>-magpie-usage-edit/). TAG names the captures before-TAG-*, after-TAG-*
-# and the backups usage.jsonl.before-edit-TAG and zcode-rows-before-edit-TAG.json.
+# OUT_DIR is the task folder in the workspace (YYYY-MM-DD/<agent>-magpie-usage-edit/). TAG names the captures before-TAG-*, after-TAG-*,
+# the backups usage.jsonl.before-edit-TAG and zcode-rows-before-edit-TAG.json, and the plans as they were applied: targets-TAG.json,
+# zcode-targets-TAG.json. ROOT (for list) is the folder that holds the date folders.
 set -u
 S=$(cd "$(dirname "$0")" && pwd)
 M=/Applications/magpie.app/Contents/MacOS/magpie
 F=$HOME/.config/magpie/usage.jsonl; SETTINGS=$HOME/.config/magpie/settings.json; ZDB=$HOME/.zcode/cli/db/db.sqlite
-usage() { echo "usage: run.sh check|apply OUT_DIR TAG TARGETS.json [ZCODE.json] | go OUT_DIR TARGETS.json [ZCODE.json] | rollback OUT_DIR [TAG]"; exit 2; }
+usage() { echo "usage: run.sh check|apply OUT_DIR TAG TARGETS.json [ZCODE.json] | go OUT_DIR TARGETS.json [ZCODE.json] | rollback OUT_DIR [TAG] | list ROOT"; exit 2; }
 MODE=${1:-}; W=${2:-}; ZCODE=
 case "$MODE" in
   check|apply) [ $# -eq 4 ] || [ $# -eq 5 ] || usage; TAG=$3; TARGETS=$4; ZCODE=${5:-} ;;
   go)          [ $# -eq 3 ] || [ $# -eq 4 ] || usage; TARGETS=$3; ZCODE=${4:-} ;;
   rollback)    [ $# -eq 2 ] || [ $# -eq 3 ] || usage; TAG=${3:-} ;;
+  list)        [ $# -eq 2 ] || usage; W=$(cd "$2" 2>/dev/null && pwd) || usage ;;
   *) usage ;;
 esac
 [ -d "$W" ] || { echo "ABORT: OUT_DIR $W does not exist"; exit 2; }
@@ -34,6 +37,22 @@ last_tag() {
   local n=0 f t
   for f in "$W"/usage.jsonl.before-edit-*; do t=${f##*-}; [[ $t =~ ^[0-9]+$ ]] && (( t > n )) && n=$t; done
   echo $((n > 0 ? n : 1)); }
+list() {  # every edit under W's date folders (W is the workspace root here): what there is to roll each one back with, oldest first
+  local f b tag dir plan rows n=0 out=''
+  for f in "$W"/20??-??-??/*/usage.jsonl.before-edit*; do
+    [ -e "$f" ] || continue
+    b=${f##*/}; tag=${b#usage.jsonl.before-edit}; tag=${tag#-}; dir=$(dirname "$f")
+    plan=none
+    if [ -f "$dir/targets-$tag.json" ]; then plan=targets-$tag.json
+    elif [ -f "$dir/targets.json" ]; then plan='targets.json (shared name: may be a later edit)'; fi
+    rows=none; [ -f "$dir/zcode-rows-before-edit-$tag.json" ] && rows=zcode-rows-before-edit-$tag.json
+    out+=$(printf '%-6s %-46s %-28s %-46s %s\n' "${tag:--}" "${dir#"$W"/}/" "$b" "$plan" "$rows")$'\n'
+    n=$((n + 1))
+  done
+  printf '%-6s %-46s %-28s %-46s %s\n' TAG folder backup plan 'ZCode rows backup'
+  printf '%s' "$out" | sort -n
+  echo "$n edit(s) under $W. Undo one with: bash $S/run.sh rollback <folder> [TAG] (the newest first)"
+}
 idle() { python3 -I "$S/idle.py"; }
 wait_idle() {  # let the agents finish what they are doing: polled every 15 s, 30 min at most
   local out end=$((SECONDS + 1800))
@@ -90,15 +109,20 @@ rehearse() {  # both plans on a throw-away copy, counted by the real CLI, before
   rm -rf "$ISO"
   return $rc; }
 
-[ "$MODE" = rollback ] && TARGETS=$W/targets.json
+[ "$MODE" = list ] && { list; exit 0; }
+[ "$MODE" = go ] && TAG=$(next_tag) && echo "TAG $TAG (the next free one)"
+[ -n "$TAG" ] || TAG=$(last_tag)
+PT=$W/targets-$TAG.json; ZPT=$W/zcode-targets-$TAG.json   # the plans of edit TAG, each kept under its own name once applied
+if [ "$MODE" = rollback ]; then
+  TARGETS=$PT
+  [ -f "$TARGETS" ] || TARGETS=$W/targets.json   # an edit from before the plans were kept per TAG
+fi
 if [ ! -f "$TARGETS" ]; then
-  [ "$MODE" = rollback ] && echo "ABORT: $TARGETS does not exist (the plan of that edit is needed to put the lines back)" \
+  [ "$MODE" = rollback ] && echo "ABORT: no plan of edit $TAG in $W (neither targets-$TAG.json nor targets.json); it is needed to put the lines back" \
     || echo "ABORT: $TARGETS does not exist"
   exit 2
 fi
 [ -z "$ZCODE" ] || [ -f "$ZCODE" ] || { echo "ABORT: $ZCODE does not exist"; exit 2; }
-[ "$MODE" = go ] && TAG=$(next_tag) && echo "TAG $TAG (the next free one)"
-[ -n "$TAG" ] || TAG=$(last_tag)
 BAK=$W/usage.jsonl.before-edit-$TAG; ZBAK=$W/zcode-rows-before-edit-$TAG.json
 if [ "$MODE" = rollback ]; then
   [ -f "$BAK" ] || BAK=$W/usage.jsonl.before-edit   # the first edit had no number
@@ -141,6 +165,9 @@ else
   if [ "$(shasum -a 256 "$BAK" | cut -d' ' -f1)" != "$SHA0" ]; then
     echo "    the log changed during shutdown; baseline captured again"; rm -f "$W/$BE-summary.txt" "$W/$BE-usage.csv"; python3 -I "$S/capture.py" "$W" "$BE"
   fi
+  # the plans of this edit under their own names, so that a later edit in the same folder cannot overwrite them
+  [ "$TARGETS" = "$PT" ] || cp -p "$TARGETS" "$PT" || echo "    WARNING: $PT not saved; rollback $TAG will need $W/targets.json"
+  [ -z "$ZCODE" ] || [ "$ZCODE" = "$ZPT" ] || cp -p "$ZCODE" "$ZPT" || echo "    WARNING: $ZPT not saved"
   echo "[5] apply ($(date +%T))"
   python3 -I "$S/edit.py" apply "$BAK" "$TARGETS"; rc=$?
   if [ $rc -eq 0 ] && [ -n "$ZCODE" ]; then
@@ -161,5 +188,6 @@ echo "[8] final checks ($(date +%T))"
 sleep 3
 shasum -a 256 "$F" | cut -c1-16; stat -f '%z bytes %Sp %Sm' -t '%H:%M:%S' "$F"; echo "    records: $(wc -l < "$F" | tr -d ' ')"
 echo "    live CLI after:"; counts "$HOME"
+[ "$MODE" = rollback ] || echo "    plan of this edit kept as: $PT"
 [ -f "$ZBAK" ] && echo "    ZCode rows backup: $ZBAK"
 exit 0

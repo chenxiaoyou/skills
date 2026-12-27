@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """One read-only pass over what a period's counted 失败 / 重试后成功 were: the records, what magpie's app.log said at the
-time, and what the machine was doing (sleep / wake, Wi-Fi, proxy). Prints the evidence per time cluster and a hint or
-two; reading it (链路 / 服务端 / 本机代理 / 模型没按格式回答) is in references/records.md.
+time, and what the machine was doing (sleep / wake, Wi-Fi, proxy). Prints the evidence per time cluster, what its failed
+tries consumed, and a hint or two; reading it (链路 / 服务端 / 本机代理 / 模型没按格式回答) is in references/records.md.
 
 usage: why.py [today|7d|30d|all] [--file PATH] [--gap MIN]       default: all, 10 (clusters split at gaps that long or more)
 Reads ~/.config/magpie/usage.jsonl, ~/Library/Logs/magpie/app.log, pmset and the Wi-Fi log. Writes nothing.
@@ -16,6 +16,7 @@ LOGKEYS = re.compile(r' failed: |mid-reply|kept socket failed|refused the WebSoc
 WIFI = re.compile(r'roam|deauth|disassoc|link (down|up)[^a-z]|channel change|reassoc|assoc (failed|complete)|beacon loss|heartbeat', re.I)
 WIFINOISE = re.compile(r'REACHABILITY|auto-?join', re.I)
 PROXY_CLIENTS = ('FlClash', 'ClashX', 'Clash', 'Surge', 'sing-box')
+LOCALPROXY = re.compile(r'read tcp [\d.]+:\d+->127\.0\.0\.1:\d+: read: ')  # the socket to the proxy port failed on a read
 
 
 def die(msg):
@@ -41,6 +42,8 @@ def cause(d):
         return 'link', 'stream cut mid-reply'
     if 'write tcp 127.0.0.1' in e:
         return 'local proxy', 'writing to the local proxy port failed'
+    if LOCALPROXY.search(e):
+        return 'local proxy', 'the local proxy reset the connection' if 'connection reset' in e else 'reading from the local proxy port failed'
     if 'StatusServiceRestart' in e or 'refused the WebSocket' in e:
         return 'server', 'OpenAI restarting'
     if 'overloaded' in e or d.get('status') == 529:
@@ -50,6 +53,24 @@ def cause(d):
     if 'EOF' in e:
         return 'link', 'connection dropped (EOF)%s' % ('' if d.get('ttft_ms') else ' before any content arrived')
     return 'unknown', scan.red(e[:100]) or 'no error text'
+
+
+def usage(ds):
+    """what the failed tries of a cluster consumed; none is the rule, so only the exceptions are worth a line"""
+    used = [d for d in ds if scan.tokens(d) or d.get('cost_usd') or d.get('credits')]
+    lost = [d for d in ds if d.get('usage_unknown')]
+    if not used and not lost:
+        return 'usage of the failed tries: none, 0 token and no cost on every one'
+    parts = []
+    if used:
+        cost, credits = sum(d.get('cost_usd') or 0 for d in used), sum(d.get('credits') or 0 for d in used)
+        parts.append('%d of %d carry usage (%s%s%s): it stays in the totals' % (
+            len(used), len(ds), ' · '.join('%s %d' % (k, sum(d.get(k) or 0 for d in used)) for k in ('in', 'out', 'cache_read')),
+            ' · $%.2f' % cost if cost else '', ' · %d credits' % credits if credits else ''))
+    if lost:
+        parts.append('%d of %d carry usage_unknown: output was generated but never recorded, so whether it was counted '
+                     'against the account cannot be seen here' % (len(lost), len(ds)))
+    return 'usage of the failed tries: ' + '; '.join(parts)
 
 
 def applog():
@@ -142,6 +163,10 @@ def main():
                  sum(1 for _, d in c['rows'] if scan.is_retry(d)), sum(1 for _, d in c['rows'] if d.get('handed_on')),
                  ', '.join('%s ×%d' % (k, v) for k, v in who.most_common())))
         print('   causes of every failed try: %s' % ', '.join('%s ×%d' % (k, v) for k, v in buckets.most_common()))
+        print('   %s' % usage(errs))
+        if buckets.get('unknown'):
+            print('   !! %d failed try(s) match no known pattern: judge them by hand against the table in references/records.md'
+                  % buckets['unknown'])
         for i, d in c['rows']:
             if d.get('handed_on'):
                 continue
@@ -176,7 +201,8 @@ def main():
         if buckets.get('server') and not buckets.get('link'):
             print('  hint: the errors come from OpenAI\'s side (a restart, an overload): nothing to look for on this machine')
         if buckets.get('local proxy'):
-            print('  hint: magpie could not write to the local proxy port: the proxy client itself is the suspect')
+            print('  hint: the connection to the local proxy port itself failed (the one scutil --proxy shows): '
+                  'the proxy client is the suspect, not the node or the line beyond it')
         if full:
             print('  hint: a full wake %d s before the cluster; Wi-Fi is still reconnecting in the first minutes after wake' % (c['start'] - max(full)))
         if any(k == 'DarkWake' and c['start'] <= t <= c['end'] for t, k, _ in w):

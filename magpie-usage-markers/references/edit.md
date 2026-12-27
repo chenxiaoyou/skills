@@ -22,9 +22,10 @@ bash $S/run.sh check    $W TAG targets.json [zcode-targets.json]   # 空闲检�
 bash $S/run.sh apply    $W TAG targets.json [zcode-targets.json]   # 用户同意重启之后：退出 magpie → 备份 → 修改 → 对比 → 拉起
 bash $S/run.sh go       $W targets.json [zcode-targets.json]       # check + apply，TAG 自动取下一个没用过的；agent 还在跑就自己等（最多 30 分钟）
 bash $S/run.sh rollback $W [TAG]                                   # 撤销某次编辑（默认最近一次）：计划的行放回去，之后追加的记录保留
+bash $S/run.sh list     ROOT                                       # 工作区根目录下所有的编辑：TAG、目录、备份、各自的计划、ZCode 行备份在不在
 ```
 
-TAG 给备份和快照命名：`usage.jsonl.before-edit-$TAG`、`zcode-rows-before-edit-$TAG.json`、`before-$TAG-*`、`after-$TAG-*`。`go` 取的 TAG 是工作区所有日期目录里用过的最大编号加一，所以编号不重复；`check` / `apply` 的 TAG 自己给，撞上已有文件会拒绝。
+TAG 给备份和快照命名：`usage.jsonl.before-edit-$TAG`、`zcode-rows-before-edit-$TAG.json`、`before-$TAG-*`、`after-$TAG-*`。`go` 取的 TAG 是工作区所有日期目录里用过的最大编号加一，所以编号不重复；`check` / `apply` 的 TAG 自己给，撞上已有文件会拒绝。执行时还会把这次的两份计划各另存一份：`targets-$TAG.json`、`zcode-targets-$TAG.json`，同一个目录再做下一次编辑覆盖不了它们。
 
 ## 3. check / go 的输出怎么读
 
@@ -36,7 +37,7 @@ TAG 给备份和快照命名：`usage.jsonl.before-edit-$TAG`、`zcode-rows-befo
 
 ## 4. 执行时发生了什么
 
-`[3]` 再拍一次基线快照 → `[4]` 再查一次空闲 → AppleScript 让 magpie 优雅退出（`tell application id "com.yetone.magpie" to quit`，20 秒不行才 `pkill -TERM`）→ 确认进程没了、3425 端口释放 → `[5]` 备份 `usage.jsonl.before-edit-$TAG`（mode 600）→ 只有在线文件与备份逐字节相同时才应用 → 有第二份计划时接着摘 ZCode 的 `error` 并删掉那个会话的导入缓存 → `[6]` after 快照、`diff.py` 对比 → `[7]` `open -a magpie`、等进程和端口回来 → `[8]` 最终检查并打印现网 CLI 两段的 errors / retries。停机约 4 秒。
+`[3]` 再拍一次基线快照 → `[4]` 再查一次空闲 → AppleScript 让 magpie 优雅退出（`tell application id "com.yetone.magpie" to quit`，20 秒不行才 `pkill -TERM`）→ 确认进程没了、3425 端口释放 → `[5]` 备份 `usage.jsonl.before-edit-$TAG`（mode 600）、计划另存为 `targets-$TAG.json`（ZCode 的那份为 `zcode-targets-$TAG.json`）→ 只有在线文件与备份逐字节相同时才应用 → 有第二份计划时接着摘 ZCode 的 `error` 并删掉那个会话的导入缓存 → `[6]` after 快照、`diff.py` 对比 → `[7]` `open -a magpie`、等进程和端口回来 → `[8]` 最终检查并打印现网 CLI 两段的 errors / retries。停机约 4 秒。
 
 `diff.py` 正常应该报：deleted = 计划里 `del` 的行数加摘掉的第二段条数，changed = `err` + `tries` 的行数且只变 `tries`、`error`、`error_message` 这几列，new = 0，每个模型的 in / out / cache read / cost 不变，errors 和 retries 归零；摘要对比只剩带 errors / retries 的计数行。出现别的 new 行，或没给第二份计划时 `source=log` 的行变了，说明编辑期间有别的流量，要告诉用户。
 
@@ -46,7 +47,7 @@ TAG 给备份和快照命名：`usage.jsonl.before-edit-$TAG`、`zcode-rows-befo
 - 应用失败：脚本会自己重新拉起 magpie；看那一句 `the live log is identical to the backup (untouched)`——在就是 `usage.jsonl` 没动过；不在就按提示 `run.sh rollback`。第二段的步骤断在一半时（`imports:` 后面没有 `dropped`），同样用 `rollback` 收拾。
 - 想保留某些标记：从计划文件里删掉对应条目再跑；已经被去掉的用 `rollback` 整次撤回。
 
-快照（`before-*`、`after-*`）由 `capture.py` 拍：CLI 文本和全量 CSV，mode 600，账号标识已替换成 `<acct>`。2026-12-26 / 27 的旧快照没有脱敏。
+快照（`before-*`、`after-*`）由 `capture.py` 拍：CLI 文本和全量 CSV，mode 600，账号标识已替换成 `<acct>`。
 
 ## 5. 回滚
 
@@ -56,7 +57,9 @@ bash $S/run.sh rollback $W [TAG]
 
 同样先等空闲、先在副本上试：`edit.py rollback` 把计划里的行放回去（删掉的行回到原位，去掉的字段恢复），编辑之后追加的记录原样保留——现网文件必须正好是“改过的备份 + 之后追加的行”，否则拒绝。有 `zcode-rows-before-edit-$TAG.json` 时把那几条消息的 `error` 写回去并删缓存。快照叫 `before-rollback-$TAG` / `after-rollback-$TAG`。
 
-脚本不可用时才手工：用 `run.sh` 之外的方式退出 magpie 后，`cp -p $W/usage.jsonl.before-edit-$TAG ~/.config/magpie/usage.jsonl && chmod 600` 再 `open -a magpie`——这会丢掉编辑之后追加的记录，只能在没有新流量时用。此前的备份：`2026-12-26/zcode-magpie-usage-edit/`（`usage.jsonl.before-edit`、`-2`、`-3`），`2026-12-27/zcode-magpie-usage-edit/`（`-4`；那次编辑的 ZCode 行备份叫 `zcode-message-rows-before-edit.json`，放回去用 `python3 -I $S/imports.py restore <那个文件>`）。
+计划用的是那次编辑另存的 `targets-$TAG.json`，没有（更早的编辑）才退回目录里的 `targets.json`。几次编辑都要撤的话从新到旧：先撤了旧的那次，后面那次计划里的行号就对不上，会被哈希检查拦住。哪次编辑在哪个目录，用 `bash $S/run.sh list <工作区根>` 找。
+
+脚本不可用时才手工：用 `run.sh` 之外的方式退出 magpie 后，`cp -p $W/usage.jsonl.before-edit-$TAG ~/.config/magpie/usage.jsonl && chmod 600` 再 `open -a magpie`——这会丢掉编辑之后追加的记录，只能在没有新流量时用。
 
 ## 6. 界面核对
 

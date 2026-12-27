@@ -4,14 +4,15 @@
 usage: capture.py DIR NAME      writes DIR/NAME-summary.txt (the CLI text, every period) and DIR/NAME-usage.csv (every request)
 
 Both are written mode 600 and never overwrite an earlier capture. Account identifiers are replaced by <acct>:
-in the CSV the columns host, provider_account and session_account; in the text every e-mail and every “@ account”
-the CLI prints after a model. diff.py reads these files; it never needs those columns.
+in the CSV every column that names an account or a key (host, provider_account, session_account, provider_key_*,
+caller_key_*); in the text every e-mail and every “@ account” the CLI prints after a model. diff.py reads these
+files; it never needs those columns.
 """
 import csv, io, os, re, subprocess, sys
 
 MAGPIE = '/Applications/magpie.app/Contents/MacOS/magpie'
 ACCT = re.compile(r'[\w.+-]+@[\w.-]+|@ ?[\w.-]+\.[\w.-]+')  # the same pattern diff.py redacts with
-COLS = ('host', 'provider_account', 'session_account')
+COLS = ('host', 'provider_account', 'session_account', 'provider_key_id', 'provider_key_name', 'caller_key_id', 'caller_key_name')
 
 
 def run(*args):
