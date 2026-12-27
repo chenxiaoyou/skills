@@ -175,7 +175,6 @@ def cache(sessions, home, db_path, drop, live):
         return
     if drop and live and subprocess.run(['pgrep', '-x', 'magpie'], capture_output=True).returncode == 0:
         die('magpie is running: it may still hold the old parse and write it back. run.sh drops the cache inside its restart')
-        die('magpie is running: it may still hold the old parse and write it back. run.sh drops the cache inside its restart')
     dirs = sorted(glob.glob(os.path.join(home, '.cache', 'magpie', 'calls-v*')))
     if not dirs:
         print('no import cache under %s' % home)

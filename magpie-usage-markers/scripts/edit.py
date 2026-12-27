@@ -13,15 +13,17 @@ The log only ever grows at its end, and an edit only touched lines that existed 
 back is: the backup, followed by everything appended since (the lines after the edited backup).
 """
 import hashlib, json, os, re, sys, tempfile
+sys.dont_write_bytecode = True  # keep the skill folder free of __pycache__
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # python3 -I may keep this folder off sys.path
+import scan  # is_error / is_retry, the rules of what magpie counts, are kept in one place
 
-LIVE = os.path.expanduser('~/.config/magpie/usage.jsonl')
+LIVE = scan.LIVE
 USAGE = ('usage:',
          '  edit.py dry   TARGETS.json                 check everything, write nothing',
          '  edit.py apply BACKUP TARGETS.json          the live log, and only while it is byte-identical to BACKUP',
          '  edit.py apply --file PATH TARGETS.json     any other copy (a rehearsal); no backup check',
          '  edit.py rollback BACKUP TARGETS.json       the live log after an edit: the planned lines go back, later ones stay',
          '  edit.py rollback --file PATH BACKUP TARGETS.json     the same on a copy')
-TOK = ('in', 'out', 'cache_read', 'cache_write', 'reasoning')
 
 
 def die(msg):
@@ -63,20 +65,14 @@ def strip(line, key):
     die('%s is neither followed nor preceded by a comma' % key)
 
 
-def tokens(d):
-    return sum(d.get(k) or 0 for k in TOK)
-
-
-def counted(d):
-    """what magpie's counters look at: (counted as 失败, counted as 重试后成功)"""
-    if d.get('err') and d.get('status') != 499 and 'canceled the request' not in str(d['err']) \
-            and not d.get('rejected') and not d.get('handed_on') and d.get('kind') != 'model_list':
-        return 1, 0
-    return 0, 1 if (d.get('tries') or 0) > 1 and not d.get('err') else 0
-
-
 def left(lines):
-    return [sum(c) for c in zip(*(counted(d) for d in (json.loads(x) for x in lines)))] or [0, 0]
+    """what magpie's counters look at: (counted as 失败, counted as 重试后成功)"""
+    n = [0, 0]
+    for x in lines:
+        d = json.loads(x)
+        n[0] += scan.is_error(d)
+        n[1] += scan.is_retry(d)
+    return n
 
 
 def split(data):
@@ -99,7 +95,7 @@ def transform(lines, by_line):
         if t['action'] == 'del':
             if not d.get('err'):
                 die('line %d: only failed records may be deleted' % i)
-            if tokens(d) or d.get('cost_usd') or d.get('credits'):
+            if scan.tokens(d) or d.get('cost_usd') or d.get('credits'):
                 die('line %d: has tokens or cost; deleting it would change the totals (use action err)' % i)
             removed += len(l) + 1
             ndel += 1

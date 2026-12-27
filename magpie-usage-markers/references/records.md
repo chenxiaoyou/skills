@@ -12,7 +12,7 @@
 
 同样是回答中途断开（`connection lost mid-reply`）：首试还没收到任何内容（没有 `ttft_ms`）时 magpie 替 agent 重发，成功就是一条 `handed_on` 加一条带 `tries` 的最终行；已经开始回了（有 `ttft_ms`）就没法重发，magpie 把错误交给 agent，Codex 会自己再发一遍（新的 `route_id`），那一条计入失败，带 `usage_unknown: true`。
 
-失败的首试都是 0 token、没有费用。回答中途断开的最终行如果记了 token，那部分已生成的输出会计入用量。
+失败的首试都是 0 token、没有费用。回答中途断开的最终行也是 0 token，并带 `usage_unknown: true`：已经生成的那部分没记进统计，账号那边算没算从这里看不出来。带 token 的失败到目前为止只有模型没按格式回答这一种（`composer_predictions`，几十万 cache-read token），那部分用量照常计入。`why.py` 每簇的 usage 一行列的就是这些例外。
 
 ## 2. 记录本身：对照表
 
@@ -24,7 +24,7 @@
 | 200 `ChatGPT: connection lost mid-reply (unexpected EOF)` | 流式回答中途断开 | 同上；几 MB 的大请求更容易 |
 | `StatusServiceRestart`、`refused the WebSocket` | OpenAI 侧重启 | 服务端，重试就好 |
 | 529 `Our servers are currently overloaded` | OpenAI 过载 | 服务端 |
-| `write tcp 127.0.0.1:...` | 写到本地代理端口失败 | 代理客户端（本机是 FlClash，127.0.0.1:7890） |
+| `write tcp 127.0.0.1:...`、`read tcp ...->127.0.0.1:7890: read: connection reset by peer` | 和本地代理端口之间的那条连接读写失败 | 代理客户端本身（`scutil --proxy` 里系统代理指向的那个端口），不是节点或线路 |
 | `prediction: no {"suggestion"} in the model's answer`（`composer_predictions`） | 模型没按格式回答 | 偶发，无影响 |
 | `gpt-image-2` 的 `/images/edits` EOF | 图片编辑请求断开 | 同链路 |
 
@@ -55,10 +55,10 @@ system_profiler SPAirPortDataType | grep -E 'Status|Channel|Signal'      # 当�
 
 # 代理
 scutil --proxy                                                        # 系统代理指向哪
-ps -o lstart=,command= -p "$(pgrep -x FlClash)"                        # 代理客户端跑了多久
+ps -o lstart=,command= -p "$(pgrep -x FlClash)"                        # 代理客户端跑了多久；FlClash 换成实际在跑的那个
 ```
 
-FlClash 不留日志，所以本机只能看到“到 127.0.0.1:7890 之前”这一段；是节点还是线路的问题，本地分不出来。
+代理客户端一般不留日志（FlClash 就不留），所以本机只能看到“到 127.0.0.1 之前”这一段；是节点还是线路的问题，本地分不出来。
 
 ## 4. 不计入失败、但用户可能在「请求 → 失败」列表里看到的
 
