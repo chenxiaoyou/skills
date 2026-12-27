@@ -15,7 +15,7 @@
 
 第二段的计划 `imports.py plan` 只处理 `agent` 是 `zcode` 的行，每条的动作固定：摘掉那条消息 `data` 里的 `error` 键。其他 agent 的行会列成 left alone，不去碰。
 
-## 2. run.sh 的四种用法
+## 2. run.sh 的五种用法
 
 ```bash
 bash $S/run.sh check    $W TAG targets.json [zcode-targets.json]   # 空闲检查、dry run、隔离副本预演；什么都不改
@@ -33,7 +33,7 @@ TAG 给备份和快照命名：`usage.jsonl.before-edit-$TAG`、`zcode-rows-befo
 
 - `[0] idle check`：`idle.py` 要求网关日志 120 秒没有新记录，且 `~/.codex/sessions`、`~/.minimax/v2/…` 下的会话文件 90 秒没变。`check` / `apply` 不空闲就立刻退出（什么都不改）；`go` 每 15 秒再看一次，最多等 30 分钟。重启会打断正在进行的请求，Codex 那边就会多出新的失败记录，所以宁可等。
 - `[1] dry run`：计划里的每一行按哈希对上现网文件。对不上（日志变了）就停。
-- `[2] rehearsal`：把两份计划应用到一份隔离副本上（`/tmp/magpie-iso.*`，含 `usage.jsonl`、`settings.json` 和 ZCode 数据库的快照，用完即删），用真实的 `magpie usage` 数改前改后各周期的 errors / retries，两段都数。预演里“脚本认为还剩多少”必须和 CLI 数出来的一致，第二段的“改前减去计划条数”也要和 CLI 一致，否则说明 magpie 改了统计口径或缓存没刷新，计划不可信（回到 SKILL.md 第 1 节用 `scan.py --drop` 重新摸清）。
+- `[2] rehearsal`：把两份计划应用到一份隔离副本上（`/tmp/magpie-iso.*`，含 `usage.jsonl`、`settings.json` 和 ZCode 数据库的快照，用完即删），用真实的 `magpie usage` 数改前改后各周期的 errors / retries，两段都数。三处必须对上，否则说明 magpie 改了统计口径、换了用词，或缓存没刷新，计划不可信（回到 SKILL.md 第 1 节用 `scan.py --drop` 重新摸清）：改前 CLI 数出的 errors / retries 不少于计划要去掉的那几个（CLI 换了用词时解析出来全是 0，只看改后一致会误判通过）；预演里“脚本认为还剩多少”和 CLI 改后数出来的一致；第二段的“改前减去计划条数”和 CLI 一致。
 
 ## 4. 执行时发生了什么
 

@@ -137,6 +137,7 @@ def surgery():
     check('del takes a failed line without usage', edit.transform(lines + gone[:1], {6: {'action': 'del'}})[:1] == (lines,))
     check('del refuses a line with tokens', dies(edit.transform, lines + gone, {6: {'action': 'del'}, 7: {'action': 'del'}}))
     check('del refuses a line that did not fail', dies(edit.transform, lines, {4: {'action': 'del'}}))
+    check('a plan that names a line outside the log aborts', dies(edit.transform, lines, {6: {'action': 'del'}}))
 
 
 def roundtrip():
@@ -157,7 +158,9 @@ def roundtrip():
         check('plan.py: the hash of every planned line is in the plan', all(x['sha16'] == edit.sha(base[x['line'] - 1][:-1])[:16] for x in p))
         rc, out = run(S + '/edit.py', 'dry', '--file', path, targets)
         check('edit.py dry: counts and writes nothing',
-              rc == 0 and get(path) == b''.join(base) and 'remaining counted after the edit: 0 errors · 0 retries' in out, out)
+              rc == 0 and get(path) == b''.join(base)
+              and 'counted on the planned lines before the edit: 4 errors · 1 retries' in out      # the debris line (10) is not counted
+              and 'remaining counted after the edit: 0 errors · 0 retries' in out, out)
         rc, out = run(S + '/edit.py', 'apply', '--file', path, targets)
         after = get(path)
         check('edit.py apply: 4 lines gone, 2 trimmed, nothing counted any more', rc == 0 and after.count(b'\n') == 6 and left_of(after) == [0, 0], out)

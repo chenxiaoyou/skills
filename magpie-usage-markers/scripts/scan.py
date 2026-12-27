@@ -179,14 +179,20 @@ def main():
         print('hidden by the 清除用量 marker (settings.json usageCleared): %d records older than %s'
               % (len(recs) - len(vis), datetime.datetime.fromtimestamp(floor).strftime('%Y-%m-%d %H:%M:%S')))
     print('%-6s %-18s %s' % ('', 'scan: errors · retries', 'magpie CLI: through magpie | not through magpie (imports)'))
+    bad = []
     for p in PERIODS:
         mine = (sum(1 for _, d in vis if is_error(d) and in_period(d['t'], p)),
                 sum(1 for _, d in vis if is_retry(d) and in_period(d['t'], p)))
         if path == LIVE:
             ref = cli_counts(os.path.expanduser('~'), p)
             print('%-6s %-18s %d · %d   |   %d · %d' % ((p, '%d · %d' % mine) + ref))
+            if mine != ref[:2]:
+                bad.append('%s scan %d · %d, CLI %d · %d' % ((p,) + mine + ref[:2]))
         else:
             print('%-6s %-18s   |   (n/a for a copy)' % (p, '%d · %d' % mine))
+    if bad:
+        print('!! the CLI header disagrees through magpie (%s): magpie changed what it counts or how it prints; '
+              'trust the header and re-check is_error / is_retry with --drop' % '; '.join(bad))
     if path != LIVE:
         print('(the CLI reference is only read for the live file; use --drop to check another copy)')
     else:
