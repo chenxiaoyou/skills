@@ -102,6 +102,10 @@ rehearse() {  # both plans on a throw-away copy, counted by the real CLI, before
   # my idea of what is left must agree with the CLI, or the classification drifted and the plans cannot be trusted
   mine=$(grep -oE 'remaining counted after the edit: [0-9]+ errors · [0-9]+ retries' "$out" | grep -oE '[0-9]+' | paste -sd' ' -)
   [ -n "$mine" ] && [ "$mine" != "${a[0]} ${a[1]}" ] && rc=1 && echo "ABORT: the CLI counts ${a[0]}·${a[1]} through magpie after the edit, the plan expected $mine"
+  # and the CLI must have counted those markers before the edit: when it renames them, both readings are 0 and agree over nothing
+  took=$(grep -oE 'counted on the planned lines before the edit: [0-9]+ errors · [0-9]+ retries' "$out" | grep -oE '[0-9]+' | paste -sd' ' -)
+  [ -n "$took" ] && { [ "${b[0]}" -lt "${took%% *}" ] || [ "${b[1]}" -lt "${took##* }" ]; } && rc=1 \
+    && echo "ABORT: the CLI counts ${b[0]}·${b[1]} through magpie before the edit, the plan takes out ${took// /·}: magpie changed what it counts or how it prints (see the !! line of scan.py)"
   if [ -n "$ZCODE" ]; then
     want=$(python3 -I -c 'import json, sys; print(len(json.load(open(sys.argv[1]))["targets"]))' "$ZCODE")
     [ "${a[2]}" != "$((b[2] - want))" ] && rc=1 && echo "ABORT: the CLI counts ${a[2]} import errors after the edit, the plan expected $((b[2] - want)) (stale cache?)"

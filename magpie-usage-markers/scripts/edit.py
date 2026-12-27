@@ -83,6 +83,8 @@ def split(data):
 
 def transform(lines, by_line):
     """the edited log: planned lines deleted or trimmed (their keys cut out as text), every other line byte for byte"""
+    if any(n < 1 or n > len(lines) for n in by_line):
+        die('the plan names a line outside the log (%d lines)' % len(lines))
     kept, removed, ndel = [], 0, 0
     for i, l in enumerate(lines, 1):
         t = by_line.get(i)
@@ -197,6 +199,7 @@ def main():
         die('internal reassembly check failed')
     print('%s: delete %d lines, trim %d; %d bytes / %d records / sha %s -> %d bytes / %d records / sha %s'
           % (mode, ndel, len(plan) - ndel, len(data), len(lines), sha(data)[:16], len(out), len(kept), sha(out)[:16]))
+    print('counted on the planned lines before the edit: %d errors · %d retries' % tuple(left([lines[t['line'] - 1] for t in plan])))
     print('remaining counted after the edit: %d errors · %d retries' % tuple(left(kept)))
     if mode != 'apply':
         return
